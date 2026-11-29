@@ -1,4 +1,4 @@
-const CACHE = "telecommande-v4";
+const CACHE = "telecommande-v5";
 const FILES = ["./", "index.html", "ble.js", "protocol.js", "recorder.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
