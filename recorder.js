@@ -50,21 +50,32 @@ export function arm(key, seconds, handlers) {
   armed = { key, steps: Math.round((seconds * 1000) / TICK_MS), ...handlers };
 }
 
+let recData = null;
+
+function finishRec() {
+  const a = armed, data = recData;
+  clearInterval(timer); timer = null; mode = null; armed = null; recData = null;
+  if (data && data.length) { tracks[a.key] = data; save(); }
+  a.onEnd?.(!!(data && data.length));
+}
+
+// Termine l'enregistrement avant la fin et garde ce qui a été enregistré
+export function finish() {
+  if (mode === "rec") finishRec();
+  else if (mode === "arm") stop();
+}
+
 export function trigger() {
   if (mode !== "arm") return;
   mode = "rec";
-  const a = armed, data = [];
+  const a = armed, data = (recData = []);
   let i = 0;
   const step = () => {
     a.apply(i, a.key);
     data.push(a.sample());
     a.onTick?.(i, a.steps);
     i++;
-    if (i >= a.steps) {
-      clearInterval(timer); timer = null; mode = null; armed = null;
-      tracks[a.key] = data; save();
-      a.onEnd?.();
-    }
+    if (i >= a.steps) finishRec();
   };
   step();
   timer = setInterval(step, TICK_MS);
@@ -84,6 +95,6 @@ export function stop() {
   if (timer) clearInterval(timer);
   timer = null;
   const was = mode;
-  mode = null; armed = null;
+  mode = null; armed = null; recData = null;
   return was;
 }

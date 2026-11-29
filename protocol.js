@@ -11,7 +11,8 @@ export const NAME_PREFIX = "J-";
 // pump = valeur analogique 0–255 (interface) ; pumpLevel = niveau réel envoyé (0–3)
 export const state = { vibe: 0, rot: 0, pump: 0, pumpLevel: 0 };
 
-export const PUMP_LEVELS = 3;
+// Nombre de niveaux de pompe envoyés (3 = officiel ; 8 = essai de niveaux intermédiaires)
+export const pumpCfg = { levels: 3 };
 export const PUMP_PERIOD_MS = 1500;
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)));
@@ -23,15 +24,16 @@ export function motorsFrame(vibe = state.vibe, rot = state.rot) {
 
 // Pompe à air : niveau 0–3
 export function pumpFrame(level = state.pumpLevel) {
-  return new Uint8Array([0xa0, 0x0d, 0x00, 0x00, clamp(level, 0, PUMP_LEVELS), 0xff]);
+  return new Uint8Array([0xa0, 0x0d, 0x00, 0x00, clamp(level, 0, pumpCfg.levels), 0xff]);
 }
 
 // Simule une valeur analogique 0–255 en alternant deux niveaux voisins (modulation sur PUMP_PERIOD_MS)
 // ex. 128 → 1,5 → moitié du temps niveau 1, moitié niveau 2
 export function pumpLevelAt(analog, tMs) {
-  const x = (clamp(analog, 0, 255) / 255) * PUMP_LEVELS;
+  const n = pumpCfg.levels;
+  const x = (clamp(analog, 0, 255) / 255) * n;
   const lo = Math.floor(x), frac = x - lo;
-  if (lo >= PUMP_LEVELS || frac < 0.05) return Math.min(lo, PUMP_LEVELS);
+  if (lo >= n || frac < 0.05) return Math.min(lo, n);
   if (frac > 0.95) return lo + 1;
   return (tMs % PUMP_PERIOD_MS) / PUMP_PERIOD_MS < frac ? lo + 1 : lo;
 }
