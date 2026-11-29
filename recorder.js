@@ -1,4 +1,5 @@
-// recorder.js — enregistrement par pistes de 8 s (une fonction par passe) et lecture en boucle
+// recorder.js — enregistrement par pistes (une fonction par passe, 5 à 30 s) et lecture en boucle
+// Chaque piste boucle sur sa propre durée.
 
 export const TRACKS = [
   { key: "vibe", label: "Vibration", max: 255 },
@@ -6,11 +7,12 @@ export const TRACKS = [
   { key: "pump", label: "Pompe", max: 3 },
 ];
 
-export const DURATION_MS = 8000;
 export const TICK_MS = 100;
-export const STEPS = DURATION_MS / TICK_MS; // 80 échantillons
+export const MIN_S = 5;
+export const MAX_S = 30;
 
-const STORE = "telecommande-pistes-v1";
+const STORE = "telecommande-pistes-v2";
+const PREF = "telecommande-duree";
 
 export const tracks = load();
 
@@ -20,50 +22,52 @@ function load() {
     return { vibe: t.vibe || null, rot: t.rot || null, pump: t.pump || null };
   } catch { return { vibe: null, rot: null, pump: null }; }
 }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(tracks)); } catch {} }
 
-function save() {
-  try { localStorage.setItem(STORE, JSON.stringify(tracks)); } catch {}
+export function getDuration() {
+  try { const v = +localStorage.getItem(PREF); if (v >= MIN_S && v <= MAX_S) return v; } catch {}
+  return 8;
 }
+export function setDuration(s) { try { localStorage.setItem(PREF, String(s)); } catch {} }
 
 export const hasAny = () => TRACKS.some((t) => tracks[t.key]);
+export const loopSteps = () => Math.max(0, ...TRACKS.map((t) => tracks[t.key]?.length || 0));
+export const valueAt = (key, i) => { const d = tracks[key]; return d ? d[i % d.length] : null; };
 
 export function clearTrack(key) { tracks[key] = null; save(); }
 export function clearAll() { TRACKS.forEach((t) => (tracks[t.key] = null)); save(); }
 
 let timer = null;
-let mode = null; // "rec" | "play" | "count" | null
+let mode = null; // "arm" | "rec" | "play" | null
+let armed = null;
 export const getMode = () => mode;
+export const armedKey = () => (mode === "arm" || mode === "rec" ? armed?.key : null);
 
-// apply(i, recKey) : applique les pistes enregistrées à l'index i (sauf la piste en cours d'enregistrement)
-// sample() : renvoie la valeur actuelle de la fonction enregistrée
-// onTick(i, mode), onEnd(mode)
-
-export function record(key, { sample, apply, onTick, onEnd, onCount }) {
+// Arme l'enregistrement : il démarre au premier trigger()
+export function arm(key, seconds, handlers) {
   stop();
-  mode = "count";
-  let n = 3;
-  onCount?.(n);
-  timer = setInterval(() => {
-    n--;
-    if (n > 0) return onCount?.(n);
-    clearInterval(timer);
-    mode = "rec";
-    const data = [];
-    let i = 0;
-    const step = () => {
-      apply(i, key);
-      data.push(sample());
-      onTick?.(i, mode);
-      i++;
-      if (i >= STEPS) {
-        clearInterval(timer); timer = null; mode = null;
-        tracks[key] = data; save();
-        onEnd?.("rec");
-      }
-    };
-    step();
-    timer = setInterval(step, TICK_MS);
-  }, 1000);
+  mode = "arm";
+  armed = { key, steps: Math.round((seconds * 1000) / TICK_MS), ...handlers };
+}
+
+export function trigger() {
+  if (mode !== "arm") return;
+  mode = "rec";
+  const a = armed, data = [];
+  let i = 0;
+  const step = () => {
+    a.apply(i, a.key);
+    data.push(a.sample());
+    a.onTick?.(i, a.steps);
+    i++;
+    if (i >= a.steps) {
+      clearInterval(timer); timer = null; mode = null; armed = null;
+      tracks[a.key] = data; save();
+      a.onEnd?.();
+    }
+  };
+  step();
+  timer = setInterval(step, TICK_MS);
 }
 
 export function play({ apply, onTick }) {
@@ -71,7 +75,7 @@ export function play({ apply, onTick }) {
   if (!hasAny()) return;
   mode = "play";
   let i = 0;
-  const step = () => { apply(i, null); onTick?.(i, mode); i = (i + 1) % STEPS; };
+  const step = () => { apply(i, null); onTick?.(i); i++; };
   step();
   timer = setInterval(step, TICK_MS);
 }
@@ -80,6 +84,6 @@ export function stop() {
   if (timer) clearInterval(timer);
   timer = null;
   const was = mode;
-  mode = null;
+  mode = null; armed = null;
   return was;
 }
