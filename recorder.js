@@ -4,14 +4,14 @@
 export const TRACKS = [
   { key: "vibe", label: "Vibration", max: 255 },
   { key: "rot", label: "Rotation", max: 255 },
-  { key: "pump", label: "Pompe", max: 3 },
+  { key: "pump", label: "Pompe", max: 255 },
 ];
 
 export const TICK_MS = 100;
 export const MIN_S = 5;
 export const MAX_S = 30;
 
-const STORE = "telecommande-pistes-v2";
+const STORE = "telecommande-pistes-v3";
 const PREF = "telecommande-duree";
 
 export const tracks = load();
